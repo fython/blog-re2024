@@ -123,6 +123,11 @@ const ogImage = ogImageUrl
   pubDatetime={pubDatetime}
   modDatetime={modDatetime}
 >
+  <div
+    id="reading-progress"
+    class="bg-accent pointer-events-none fixed inset-x-0 top-0 z-30 h-0.5 origin-left"
+    aria-hidden="true"
+  ></div>
   <SidebarShell>
     {headings.length > 0 && (
       <PostOutline slot="sidebar" mode="sidebar" {headings} {title} />
@@ -177,7 +182,7 @@ const ogImage = ogImageUrl
         ))}
       </ul>
 
-      <ShareLinks />
+      <ShareLinks {title} {canonicalURL} />
 
       <hr class="border-border my-10" />
 
@@ -190,6 +195,28 @@ const ogImage = ogImageUrl
 </PostLayout>
 
 <style>
+  #reading-progress {
+    transform: scaleX(0);
+  }
+
+  @supports (animation-timeline: scroll(root block)) {
+    #reading-progress {
+      animation-name: reading-progress;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: scroll(root block);
+    }
+  }
+
+  @keyframes reading-progress {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
   #article :global(:is(h1, h2, h3, h4, h5, h6)[id]) {
     scroll-margin-top: 8.75rem;
   }
@@ -208,31 +235,16 @@ const ogImage = ogImageUrl
   let closeLightboxFn: (() => void) | null = null;
   let swapCleanupBound = false;
 
-  function createProgressBar(): void {
-    document.querySelector(".progress-container")?.remove();
-    const progressContainer = document.createElement("div");
-    progressContainer.className =
-      "progress-container fixed top-0 left-0 z-30 h-[2px] w-full bg-transparent pointer-events-none";
-
-    const progressBar = document.createElement("div");
-    progressBar.className =
-      "progress-bar h-[2px] w-full origin-left scale-x-0 bg-accent will-change-transform";
-    progressBar.id = "myBar";
-
-    progressContainer.appendChild(progressBar);
-    document.body.appendChild(progressContainer);
-  }
-
-  function updateScrollProgress(): void {
-    progressController?.abort();
+  function setupProgressFallback(): void {
+    if (CSS.supports("animation-timeline: scroll(root block)")) return;
+    const bar = document.getElementById("reading-progress");
+    if (!bar || progressController) return;
     const controller = new AbortController();
     progressController = controller;
     let rafId = 0;
 
     const render = () => {
       rafId = 0;
-      const myBar = document.getElementById("myBar");
-      if (!myBar) return;
       const winScroll =
         document.body.scrollTop || document.documentElement.scrollTop;
       const height =
@@ -240,7 +252,7 @@ const ogImage = ogImageUrl
         document.documentElement.clientHeight;
       const ratio =
         height > 0 ? Math.min(1, Math.max(0, winScroll / height)) : 0;
-      myBar.style.transform = `scaleX(${ratio})`;
+      bar.style.transform = `scaleX(${ratio})`;
     };
 
     const schedule = () => {
@@ -561,7 +573,11 @@ const ogImage = ogImageUrl
     }
 
     function activate(image: HTMLImageElement): void {
-      open(image.currentSrc || image.src, image.alt, image);
+      open(
+        image.dataset.originalSrc || image.currentSrc || image.src,
+        image.alt,
+        image
+      );
     }
 
     article.addEventListener("click", e => {
@@ -584,8 +600,7 @@ const ogImage = ogImageUrl
     const article = document.getElementById("article");
     if (!article) return;
 
-    createProgressBar();
-    updateScrollProgress();
+    setupProgressFallback();
     addHeadingLinks(article);
     attachCopyButtons(article);
     initLightbox(article);
@@ -597,7 +612,6 @@ const ogImage = ogImageUrl
       closeLightboxFn?.();
       progressController?.abort();
       progressController = null;
-      document.querySelector(".progress-container")?.remove();
     });
   }
 

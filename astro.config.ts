@@ -16,6 +16,16 @@ import config from "./astro-paper.config";
 export default defineConfig({
   site: config.site.url,
   prefetch: false,
+  image: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "blogfiles.feng.moe",
+        pathname: "/images/**",
+      },
+    ],
+    breakpoints: [400, 720, 1080, 1440],
+  },
   integrations: [
     mdx(),
     react(),
@@ -36,10 +46,24 @@ export default defineConfig({
       hastPlugins: [
         satteriCallouts(),
         {
-          name: "lazy-images",
+          name: "article-images",
           element: {
             filter: ["img"],
             visit(node, ctx) {
+              const src = node.properties?.src;
+              if (
+                typeof src === "string" &&
+                src.startsWith("https://blogfiles.feng.moe/images/") &&
+                /\.(?:gif|jpe?g|png|webp)$/i.test(new URL(src).pathname)
+              ) {
+                ctx.setProperty(node, "layout", "constrained");
+                ctx.setProperty(
+                  node,
+                  "sizes",
+                  "auto, (max-width: 46rem) calc(100vw - 2.5rem), 44rem"
+                );
+                ctx.setProperty(node, "data-original-src", src);
+              }
               if (!node.properties?.loading) {
                 ctx.setProperty(node, "loading", "lazy");
               }

@@ -3,6 +3,12 @@ import LinkButton from "@/components/LinkButton.astro";
 import { tplStr, useTranslations } from "@/i18n";
 import config from "@/config";
 
+interface Props {
+  title: string;
+  canonicalURL?: string;
+}
+
+const { title, canonicalURL } = Astro.props;
 const { shareLinks } = config;
 const t = useTranslations(Astro.currentLocale);
 
@@ -10,7 +16,10 @@ const icons = import.meta.glob<{
   default: (_props: Record<string, unknown>) => unknown;
 }>("/src/assets/icons/socials/*.svg");
 
-const pageUrl = Astro.url;
+const pageUrl = new URL(
+  canonicalURL ?? Astro.url.pathname,
+  Astro.site ?? Astro.url
+).href;
 
 const platformLabel = (name: string) =>
   name.charAt(0).toUpperCase() + name.slice(1);
@@ -30,25 +39,64 @@ const items = await Promise.all(
 ---
 
 {items.some(({ Icon }) => Icon) && (
-  <div class="flex flex-none flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
-    <span class="text-muted-foreground text-xs tracking-wide">
-      {t.post.sharePostIntro}
-    </span>
-    <div class="flex flex-wrap items-center gap-1">
-      {items.map(({ url, title, Icon }) =>
-        Icon ? (
-          <LinkButton
-            href={`${url}${pageUrl}`}
-            class="text-muted-foreground hover:border-border hover:bg-surface hover:text-accent inline-flex size-9 items-center justify-center rounded-sm border border-transparent transition-colors"
-            title={title}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Icon class="inline-block size-4.5 fill-transparent stroke-current stroke-[1.75]" />
-            <span class="sr-only">{title}</span>
-          </LinkButton>
-        ) : null
-      )}
+  <article-share data-title={title} data-url={pageUrl}>
+    <button
+      type="button"
+      hidden
+      class="text-muted-foreground hover:border-accent hover:text-accent rounded-sm border border-border px-3 py-2 text-sm"
+    >
+      {t.post.sharePost}
+    </button>
+    <div
+      data-share-links
+      class="flex flex-none flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3"
+    >
+      <span class="text-muted-foreground text-xs tracking-wide">
+        {t.post.sharePostIntro}
+      </span>
+      <div class="flex flex-wrap items-center gap-1">
+        {items.map(({ url, title, Icon }) =>
+          Icon ? (
+            <LinkButton
+              href={`${url}${encodeURIComponent(pageUrl)}`}
+              class="text-muted-foreground hover:border-border hover:bg-surface hover:text-accent inline-flex size-9 items-center justify-center rounded-sm border border-transparent transition-colors"
+              title={title}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Icon class="inline-block size-4.5 fill-transparent stroke-current stroke-[1.75]" />
+              <span class="sr-only">{title}</span>
+            </LinkButton>
+          ) : null
+        )}
+      </div>
     </div>
-  </div>
+  </article-share>
 )}
+
+<script>
+  class ArticleShare extends HTMLElement {
+    connectedCallback() {
+      const button = this.querySelector("button");
+      const links = this.querySelector<HTMLElement>("[data-share-links]");
+      const data = { title: this.dataset.title, url: this.dataset.url };
+      if (!button || !links || typeof navigator.share !== "function") return;
+      if (navigator.canShare && !navigator.canShare(data)) return;
+
+      button.hidden = false;
+      links.hidden = true;
+      button.onclick = async () => {
+        try {
+          await navigator.share(data);
+        } catch (error) {
+          if (error instanceof DOMException && error.name === "AbortError")
+            return;
+          button.hidden = true;
+          links.hidden = false;
+          links.querySelector("a")?.focus();
+        }
+      };
+    }
+  }
+  customElements.define("article-share", ArticleShare);
+</script>
